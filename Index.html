@@ -1,1 +1,253 @@
+<!DOCTYPE html>
+<!-- Ph.D. Scholars Register – works with this one file only. Data is saved inside the browser on this computer. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ph.D. Scholars Register – St. Joseph's College</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#fbfbf8;--ink:#1d3557;--text:#22303f;--mut:#667085;--rule:#cfdbe7;--red:#b3261e;--ok:#2e7d32;--okbg:#e6f2e6;--pend:#fff4dc;--off:#eceef1}
+*{box-sizing:border-box}
+body{margin:0;font-family:Lexend,system-ui,sans-serif;background:var(--paper);color:var(--text);font-size:15px}
+header{border-bottom:3px double var(--ink);padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:20px;color:var(--ink)}
+header p{margin:2px 0 0;color:var(--red);font-size:13px}
+main{max-width:1250px;margin:auto;padding:16px 20px}
+.counts{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:14px;color:var(--mut)}
+.counts b{color:var(--ink);font-size:22px;margin-right:4px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+input,select,textarea{padding:8px 10px;border:1px solid var(--rule);border-radius:4px;font:inherit;width:100%;background:#fff;color:var(--text)}
+.bar input,.bar select{width:auto;flex:1;min-width:150px}
+button{padding:8px 14px;border:1px solid var(--ink);border-radius:4px;background:var(--ink);color:#fff;cursor:pointer;font:inherit}
+button.line{background:#fff;color:var(--ink)}
+button.ok{background:var(--ok);border-color:var(--ok)}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.wrap{overflow-x:auto;border:1px solid var(--rule);background:#fff}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 10px;border-bottom:1px solid var(--rule);border-right:1px solid var(--rule);text-align:left;white-space:nowrap}
+th{color:var(--ink);font-weight:600;font-size:13px}
+tr.sec td{color:var(--red);font-weight:600;background:#fdf6f5}
+tr.off td{color:var(--mut);background:var(--off)}
+.st{padding:2px 8px;border-radius:3px;font-size:12px;background:var(--pend)}
+.st.done{background:var(--okbg);color:var(--ok)}
+.st.off{background:#dfe3e8;color:var(--mut)}
+dialog{border:0;border-radius:6px;width:min(920px,96vw);padding:0}
+dialog form{padding:20px}
+dialog h2{margin:0 0 12px;color:var(--ink)}
+fieldset{border:1px solid var(--rule);border-radius:4px;margin:0 0 12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+legend{color:var(--red);font-weight:500;padding:0 6px}
+label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4px}
+.actions{display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:#fff;padding-top:10px}
+#login{max-width:360px;margin:80px auto;border:1px solid var(--rule);background:#fff;padding:24px;display:grid;gap:10px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
 
+<section id="login">
+  <h1 style="margin:0;color:var(--ink);font-size:20px">Ph.D. Scholars Register</h1>
+  <p id="loginMsg" style="margin:0;color:var(--mut)">Enter the admin password.</p>
+  <input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+  <input id="pass2" type="password" placeholder="Type the password again" class="hide" autocomplete="new-password">
+  <button id="loginBtn">Sign in</button>
+</section>
+
+<div id="app" class="hide">
+  <header>
+    <div><h1>St. Joseph's College – Ph.D. Admission Register</h1><p>Tiruchirappalli · 2020 onwards</p></div>
+    <div>
+      <button onclick="openForm()">Add scholar</button>
+      <button class="line" onclick="download()">Download (CSV)</button>
+      <button class="line" onclick="backup()">Back up</button>
+      <button class="line" onclick="$('#restoreFile').click()">Restore</button>
+      <input type="file" id="restoreFile" accept=".json" class="hide">
+      <button class="line" id="logout">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <div class="counts" id="counts"></div>
+    <div class="bar">
+      <input id="q" placeholder="Search name, reg. no or guide">
+      <select id="fDept"></select>
+      <select id="fMode"><option value="">Full & part time</option><option value="FT">Full time</option><option value="PT">Part time</option></select>
+      <select id="fStatus"><option value="">Active scholars</option><option value="false">Ongoing</option><option value="true">Completed</option><option value="inactive">Deactivated</option><option value="all">Everyone (incl. deactivated)</option></select>
+    </div>
+    <div class="wrap"><table>
+      <thead><tr><th>Reg. No</th><th>Scholar</th><th>Department</th><th>Guide</th><th>Gender</th><th>DC meetings</th><th>Fees paid</th><th>Viva-voce</th><th>Status</th><th></th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+  </main>
+</div>
+
+<dialog id="dlg"><form id="form">
+  <h2 id="formTitle">Add scholar</h2>
+  <div id="fields"></div>
+  <div class="actions"><button type="button" class="line" onclick="dlg.close()">Cancel</button><button>Save scholar</button></div>
+</form></dialog>
+
+<script>
+const DATA_KEY = 'phd_scholars', PASS_KEY = 'phd_admin_pass';
+const $ = s => document.querySelector(s);
+let rows = [], shown = [];
+
+// Every column of the paper register: [column, label, type, required]
+const ROMAN = 'I II III IV V VI VII VIII'.split(' ');
+const FIELDS = {
+  'Admission details': [['reg_no','Reg. No','text',1],['scholar_name','Name of the scholar','text',1],['department','Department','text',1],['guide','Name of the guide'],['mode','Full / Part time','select:FT,PT'],['gender','Gender','select:F,M'],['univ_ref_no','University Ref. No'],['admission','Year of admission (e.g. June 2020)'],['joining_date','Date of joining','date']],
+  'Personal details': [['dob','Date of birth','date'],['mobile','Mobile no'],['nationality','Nationality'],['state','State'],['religion','Religion'],['community','Community'],['address','Residential address','textarea']],
+  'DC meetings & extensions': [['dc1','DC meeting I','date'],['dc2','DC meeting II','date'],['dc3','DC meeting III','date'],['ext1','Extension I','date'],['ext2','Extension II','date'],['ext3','Extension III','date']],
+  'Fees payment dates': ROMAN.map((r,i) => ['fee'+i,'Year '+r,'date']),
+  'Completion': [['synopsis_on','Synopsis submitted on','date'],['viva_on','Public viva-voce on','date'],['remarks','Remarks','textarea'],['completed','Mark as completed','check']]
+};
+
+function field([n,l,t='text',req]) {
+  if (t.startsWith('select:')) return `<label>${l}<select name="${n}">${t.slice(7).split(',').map(o=>`<option>${o}</option>`).join('')}</select></label>`;
+  if (t==='textarea') return `<label>${l}<textarea name="${n}" rows="2"></textarea></label>`;
+  if (t==='check') return `<label><span><input type="checkbox" name="${n}" style="width:auto"> ${l}</span></label>`;
+  return `<label>${l}<input type="${t}" name="${n}" ${req?'required':''}></label>`;
+}
+$('#fields').innerHTML = Object.entries(FIELDS).map(([g,fs]) => `<fieldset><legend>${g}</legend>${fs.map(field).join('')}</fieldset>`).join('');
+
+function esc(v){ return String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+
+// ---------- Saving and loading (inside this browser) ----------
+function saveAll() { localStorage.setItem(DATA_KEY, JSON.stringify(rows)); }
+function load() {
+  try { rows = JSON.parse(localStorage.getItem(DATA_KEY)) || []; } catch { rows = []; }
+  rows.sort((a,b) => (a.mode||'').localeCompare(b.mode||'') || (a.reg_no||'').localeCompare(b.reg_no||''));
+  render();
+}
+
+function render() {
+  const q=$('#q').value.toLowerCase(), d=$('#fDept').value, m=$('#fMode').value, s=$('#fStatus').value;
+  const depts = [...new Set(rows.map(r=>r.department))].sort();
+  $('#fDept').innerHTML = '<option value="">All departments</option>' + depts.map(x=>`<option ${x===d?'selected':''}>${esc(x)}</option>`).join('');
+  const act = rows.filter(r=>r.active!==false), count = f => act.filter(f).length;
+  $('#counts').innerHTML = `<span><b>${act.length}</b>active scholars</span><span><b>${count(r=>r.mode==='FT')}</b>full time</span><span><b>${count(r=>r.mode==='PT')}</b>part time</span><span><b>${count(r=>r.completed)}</b>completed</span><span><b>${rows.length-act.length}</b>deactivated</span>`;
+
+  shown = rows.filter(r =>
+    (s==='all' ? true : s==='inactive' ? r.active===false : r.active!==false)
+    && (!d||r.department===d) && (!m||r.mode===m)
+    && (!s||s==='all'||s==='inactive'||String(r.completed)===s)
+    && [r.scholar_name,r.reg_no,r.guide].join(' ').toLowerCase().includes(q));
+
+  let html = '', sec = '';
+  for (const r of shown) {
+    if (r.mode !== sec) { sec = r.mode; html += `<tr class="sec"><td colspan="10">${sec==='PT'?'Part time':'Full time'}</td></tr>`; }
+    const off = r.active===false;
+    const dc = [r.dc1,r.dc2,r.dc3].filter(Boolean).length, fee = (r.fees||[]).filter(Boolean).length;
+    const status = off ? '<span class="st off">Deactivated</span>' : `<span class="st ${r.completed?'done':''}">${r.completed?'Completed':'Ongoing'}</span>`;
+    html += `<tr class="${off?'off':''}"><td>${esc(r.reg_no)}</td><td>${esc(r.scholar_name)}</td><td>${esc(r.department)}</td><td>${esc(r.guide)}</td><td>${esc(r.gender)}</td>
+      <td>${dc} of 3</td><td>${fee} of 8</td><td>${r.viva_on||'—'}</td><td>${status}</td>
+      <td><button class="line" onclick="openForm(${r.id})">Edit</button>
+        ${r.completed||off?'':`<button class="ok" onclick="markDone(${r.id})">Mark done</button>`}
+        <button class="line" onclick="setActive(${r.id},${off})">${off?'Reactivate':'Deactivate'}</button></td></tr>`;
+  }
+  $('#tbody').innerHTML = html || '<tr><td colspan="10">No scholars match. Use “Add scholar” to enter one.</td></tr>';
+}
+
+function openForm(id) {
+  const f = $('#form'); f.reset(); f.dataset.id = id || '';
+  const r = rows.find(x => x.id === id);
+  if (r) for (const el of f.elements) {
+    if (!el.name) continue;
+    const v = el.name.startsWith('fee') ? (r.fees||[])[+el.name.slice(3)] : r[el.name];
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
+  }
+  $('#formTitle').textContent = r ? 'Edit scholar' : 'Add scholar';
+  $('#dlg').showModal();
+}
+
+$('#form').onsubmit = e => {
+  e.preventDefault();
+  const f = e.target, rec = { fees: [] };
+  for (const el of f.elements) {
+    if (!el.name) continue;
+    if (el.name.startsWith('fee')) rec.fees[+el.name.slice(3)] = el.value || null;
+    else rec[el.name] = el.type === 'checkbox' ? el.checked : (el.value.trim() || null);
+  }
+  const id = f.dataset.id;
+  if (rows.some(r => r.reg_no === rec.reg_no && String(r.id) !== id)) return alert('Reg. No ' + rec.reg_no + ' already exists.');
+  if (id) Object.assign(rows.find(r => String(r.id) === id), rec);
+  else rows.push({ id: Date.now(), active: true, ...rec });
+  saveAll(); $('#dlg').close(); load();
+};
+
+function markDone(id) {
+  if (!confirm('Mark this scholar as completed?')) return;
+  rows.find(r => r.id === id).completed = true; saveAll(); load();
+}
+
+function setActive(id, on) {
+  if (!confirm(on ? 'Reactivate this scholar?' : 'Deactivate this scholar? They will be hidden from the main list.')) return;
+  rows.find(r => r.id === id).active = on; saveAll(); load();
+}
+
+// Download exactly what the current filters show, with every register column
+function download() {
+  if (!shown.length) return alert('Nothing to download. Change the filters first.');
+  const cols = [['mode','Full/Part time'],['reg_no','Reg. No'],['scholar_name','Name of the Scholar'],['department','Department'],['guide','Name of the Guide'],['gender','Gender'],
+    ['address','Residential Address'],['nationality','Nationality'],['state','State'],['religion','Religion'],['community','Community'],['dob','Date of Birth'],['mobile','Mobile No'],
+    ['univ_ref_no','University Ref. No'],['admission','Year of Admission'],['joining_date','Date of Joining'],
+    ['dc1','DC Meeting I'],['dc2','DC Meeting II'],['dc3','DC Meeting III'],['ext1','Extension I'],['ext2','Extension II'],['ext3','Extension III'],
+    ...ROMAN.map((r,i)=>['fee'+i,'Fees Year '+r]),
+    ['synopsis_on','Synopsis Submitted on'],['viva_on','Public Viva-Voce on'],['remarks','Remarks'],['completed','Completed'],['active','Active']];
+  const cell = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
+  const val = (r,k) => k.startsWith('fee') ? (r.fees||[])[+k.slice(3)] : k==='completed' ? (r.completed?'Yes':'No') : k==='active' ? (r.active===false?'No':'Yes') : r[k];
+  const csv = [cols.map(c=>cell(c[1])).join(','), ...shown.map(r => cols.map(([k])=>cell(val(r,k))).join(','))].join('\r\n');
+  const parts = ['scholars', $('#fDept').value, $('#fMode').value, $('#fStatus').selectedOptions[0].text].filter(Boolean).join('_').replace(/[^\w-]+/g,'-');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff'+csv], { type:'text/csv;charset=utf-8' }));
+  a.download = `${parts}_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ---------- Backup and restore (keep the backup file safe, e.g. on a pen drive) ----------
+function backup() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 1)], { type: 'application/json' }));
+  a.download = `scholars_backup_${new Date().toISOString().slice(0,10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+$('#restoreFile').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data)) throw 0;
+    if (!confirm(`Replace the current ${rows.length} records with ${data.length} records from this backup?`)) return;
+    rows = data; saveAll(); load();
+  } catch { alert('This is not a valid backup file.'); }
+  e.target.value = '';
+};
+
+['q','fDept','fMode','fStatus'].forEach(i => $('#'+i).oninput = render);
+
+// ---------- Password (one admin, set the first time the page opens) ----------
+async function hash(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('phd-register:' + t));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('');
+}
+const firstTime = !localStorage.getItem(PASS_KEY);
+if (firstTime) {
+  $('#loginMsg').textContent = 'First time here: create the admin password (at least 6 characters).';
+  $('#pass2').classList.remove('hide');
+  $('#loginBtn').textContent = 'Create password';
+}
+function start() { $('#login').classList.add('hide'); $('#app').classList.remove('hide'); load(); }
+$('#loginBtn').onclick = async () => {
+  const p = $('#pass').value;
+  if (firstTime) {
+    if (p.length < 6) return alert('Use at least 6 characters.');
+    if (p !== $('#pass2').value) return alert('The two passwords do not match.');
+    localStorage.setItem(PASS_KEY, await hash(p));
+  } else if (await hash(p) !== localStorage.getItem(PASS_KEY)) return alert('Wrong password.');
+  sessionStorage.setItem('phd_in', '1'); start();
+};
+['pass','pass2'].forEach(i => $('#'+i).onkeydown = e => e.key === 'Enter' && $('#loginBtn').click());
+$('#logout').onclick = () => { sessionStorage.removeItem('phd_in'); location.reload(); };
+if (sessionStorage.getItem('phd_in') && !firstTime) start();
+</script>
+</body>
+</html>
