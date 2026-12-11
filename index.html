@@ -311,25 +311,51 @@ function template() {
 ['q','fDept','fMode','fStatus'].forEach(i => $('#'+i).oninput = render);
 
 // ---------- Password (one admin, set the first time the page opens) ----------
-async function hash(t) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('phd-register:' + t));
-  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('');
+// Pure-JavaScript SHA-256: works on every laptop/browser, even when opened from a file or plain http
+function sha256(str) {
+  const K = [], H = []; let n = 2, c = 0;
+  const frac = x => (x - Math.floor(x)) * 4294967296 | 0;
+  while (c < 64) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; }
+    if (p) { if (c < 8) H[c] = frac(Math.pow(n, 1/2)); K[c++] = frac(Math.pow(n, 1/3)); } n++; }
+  const bytes = [...new TextEncoder().encode(str)], l = bytes.length * 8;
+  bytes.push(0x80); while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i = 7; i >= 0; i--) bytes.push(i > 3 ? 0 : (l >>> (i * 8)) & 255);
+  const w = new Array(64), rot = (x, r) => (x >>> r) | (x << (32 - r));
+  for (let j = 0; j < bytes.length; j += 64) {
+    for (let i = 0; i < 16; i++) w[i] = (bytes[j+4*i] << 24) | (bytes[j+4*i+1] << 16) | (bytes[j+4*i+2] << 8) | bytes[j+4*i+3];
+    for (let i = 16; i < 64; i++) w[i] = (w[i-16] + (rot(w[i-15],7) ^ rot(w[i-15],18) ^ (w[i-15] >>> 3)) + w[i-7] + (rot(w[i-2],17) ^ rot(w[i-2],19) ^ (w[i-2] >>> 10))) | 0;
+    const v = H.slice();
+    for (let i = 0; i < 64; i++) {
+      const [a,b,c2,d,e,f,g,h] = v;
+      const t1 = (h + (rot(e,6) ^ rot(e,11) ^ rot(e,25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rot(a,2) ^ rot(a,13) ^ rot(a,22)) + ((a & b) ^ (a & c2) ^ (b & c2))) | 0;
+      v.unshift((t1 + t2) | 0); v.pop(); v[4] = (d + t1) | 0;
+    }
+    for (let i = 0; i < 8; i++) H[i] = (H[i] + v[i]) | 0;
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
 }
+async function hash(t) { return sha256('phd-register:' + t); }
 const firstTime = !localStorage.getItem(PASS_KEY);
 if (firstTime) {
-  $('#loginMsg').textContent = 'First time here: create the admin password (at least 6 characters).';
+  $('#loginMsg').innerHTML = '<b>New computer or browser:</b> this browser has no register yet, so create a password for it (at least 6 characters).<br><br>Records do not travel between devices. To bring your data here: on the old device click <b>Back up</b>, then sign in here and click <b>Restore</b>.';
   $('#pass2').classList.remove('hide');
   $('#loginBtn').textContent = 'Create password';
 }
 function start() { $('#login').classList.add('hide'); $('#app').classList.remove('hide'); load(); }
 $('#loginBtn').onclick = async () => {
-  const p = $('#pass').value;
-  if (firstTime) {
-    if (p.length < 6) return alert('Use at least 6 characters.');
-    if (p !== $('#pass2').value) return alert('The two passwords do not match.');
-    localStorage.setItem(PASS_KEY, await hash(p));
-  } else if (await hash(p) !== localStorage.getItem(PASS_KEY)) return alert('Wrong password.');
-  sessionStorage.setItem('phd_in', '1'); start();
+  try {
+    const p = $('#pass').value;
+    if (!p) return alert('Type the password first.');
+    if (firstTime) {
+      if (p.length < 6) return alert('Use at least 6 characters.');
+      if (p !== $('#pass2').value) return alert('The two passwords do not match. Type the same password in both boxes.');
+      localStorage.setItem(PASS_KEY, await hash(p));
+    } else if (await hash(p) !== localStorage.getItem(PASS_KEY)) return alert('Wrong password.');
+    sessionStorage.setItem('phd_in', '1'); start();
+  } catch (err) {
+    alert('Sign-in problem: ' + err.message + '\nTry Google Chrome, and make sure the browser is not in private/incognito mode.');
+  }
 };
 ['pass','pass2'].forEach(i => $('#'+i).onkeydown = e => e.key === 'Enter' && $('#loginBtn').click());
 $('#logout').onclick = () => { sessionStorage.removeItem('phd_in'); location.reload(); };
