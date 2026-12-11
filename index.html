@@ -357,7 +357,7 @@ $('#loginBtn').onclick = async () => {
     alert('Sign-in problem: ' + err.message + '\nTry Google Chrome, and make sure the browser is not in private/incognito mode.');
   }
 };
-['pass','pass2'].forEach(i => $('#'+i).onkeydown = e => e.key === 'Enter' && $('#loginBtn').click());
+['pass','pass2'].forEach(i => $('#'+i).addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginBtn').click(); }));
 $('#logout').onclick = () => { sessionStorage.removeItem('phd_in'); location.reload(); };
 if (sessionStorage.getItem('phd_in') && !firstTime) start();
 </script>
