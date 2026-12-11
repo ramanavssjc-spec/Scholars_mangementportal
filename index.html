@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ph.D. Scholars Register – St. Joseph's College</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--paper:#fbfbf8;--ink:#1d3557;--text:#22303f;--mut:#667085;--rule:#cfdbe7;--red:#b3261e;--ok:#2e7d32;--okbg:#e6f2e6;--pend:#fff4dc;--off:#eceef1}
@@ -58,6 +59,9 @@ label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4px
     <div><h1>St. Joseph's College – Ph.D. Admission Register</h1><p>Tiruchirappalli · 2020 onwards</p></div>
     <div>
       <button onclick="openForm()">Add scholar</button>
+      <button class="line" onclick="$('#importFile').click()">Import Excel</button>
+      <input type="file" id="importFile" accept=".xlsx,.xls,.csv" class="hide">
+      <button class="line" onclick="template()">Excel template</button>
       <button class="line" onclick="download()">Download (CSV)</button>
       <button class="line" onclick="backup()">Back up</button>
       <button class="line" onclick="$('#restoreFile').click()">Restore</button>
@@ -221,6 +225,88 @@ $('#restoreFile').onchange = async e => {
   } catch { alert('This is not a valid backup file.'); }
   e.target.value = '';
 };
+
+// ---------- Import from Excel (bulk entry) ----------
+const COLS = [['mode','Full/Part time'],['reg_no','Reg. No'],['scholar_name','Name of the Scholar'],['department','Department'],['guide','Name of the Guide'],['gender','Gender'],
+  ['address','Residential Address'],['nationality','Nationality'],['state','State'],['religion','Religion'],['community','Community'],['dob','Date of Birth'],['mobile','Mobile No'],
+  ['univ_ref_no','University Ref. No'],['admission','Year of Admission'],['joining_date','Date of Joining'],
+  ['dc1','DC Meeting I'],['dc2','DC Meeting II'],['dc3','DC Meeting III'],['ext1','Extension I'],['ext2','Extension II'],['ext3','Extension III'],
+  ...ROMAN.map((r,i)=>['fee'+i,'Fees Year '+r]),
+  ['synopsis_on','Synopsis Submitted on'],['viva_on','Public Viva-Voce on'],['remarks','Remarks'],['completed','Completed'],['active','Active']];
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
+const HEAD = {};
+COLS.forEach(([k,l]) => { HEAD[norm(k)] = k; HEAD[norm(l)] = k; });
+Object.assign(HEAD, { name:'scholar_name', scholarname:'scholar_name', nameofscholar:'scholar_name', regno:'reg_no', registerno:'reg_no', registrationno:'reg_no',
+  dept:'department', guide:'guide', guidename:'guide', fullparttime:'mode', fullpart:'mode', mode:'mode', type:'mode', dateofbirth:'dob', mobile:'mobile', phone:'mobile',
+  mobileno:'mobile', address:'address', universityrefno:'univ_ref_no', refno:'univ_ref_no', yearofadmission:'admission', synopsis:'synopsis_on', vivavoce:'viva_on', viva:'viva_on' });
+const DATE_KEYS = new Set(['dob','joining_date','dc1','dc2','dc3','ext1','ext2','ext3','synopsis_on','viva_on',...ROMAN.map((_,i)=>'fee'+i)]);
+const pad = n => String(n).padStart(2,'0');
+
+function toDate(v) {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); return d ? `${d.y}-${pad(d.m)}-${pad(d.d)}` : null; }
+  const t = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0,10);
+  const m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);   // 05.07.1983 or 05/07/83 (day first)
+  if (m) { const y = m[3].length === 2 ? (+m[3] > 30 ? '19' : '20') + m[3] : m[3]; return `${y}-${pad(m[2])}-${pad(m[1])}`; }
+  return null;
+}
+function toValue(k, v) {
+  if (DATE_KEYS.has(k)) return toDate(v);
+  const t = String(v ?? '').trim();
+  if (k === 'mode') return t ? (/^p/i.test(t) ? 'PT' : 'FT') : null;
+  if (k === 'gender') return /^m/i.test(t) ? 'M' : /^f/i.test(t) ? 'F' : null;
+  if (k === 'completed') return /^(yes|y|true|1|done|completed)$/i.test(t);
+  if (k === 'active') return !/^(no|n|false|0|inactive|deactivated)$/i.test(t);
+  return t || null;
+}
+
+$('#importFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  if (typeof XLSX === 'undefined') return alert('Excel reader did not load. Check the internet connection and refresh.');
+  try {
+    const wb = XLSX.read(await file.arrayBuffer());
+    const grid = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true });
+    // Find the header row (allows title rows above it)
+    const hi = grid.slice(0, 15).findIndex(r => r.filter(c => HEAD[norm(c)]).length >= 2);
+    if (hi < 0) return alert('Could not find column headings. Use the "Excel template" button to get the right format.');
+    const keys = grid[hi].map(c => HEAD[norm(c)] || null);
+    let added = 0, updated = 0, skipped = 0;
+    const incoming = [];
+    for (const row of grid.slice(hi + 1)) {
+      const rec = {};
+      keys.forEach((k, i) => { if (k && row[i] !== '') rec[k] = toValue(k, row[i]); });
+      if (!rec.scholar_name || !rec.department) { if (row.some(c => c !== '')) skipped++; continue; }
+      incoming.push(rec);
+    }
+    if (!incoming.length) return alert('No scholars found. Each row needs at least Name of the Scholar and Department.');
+    for (const rec of incoming) {
+      const old = rec.reg_no && rows.find(r => r.reg_no === rec.reg_no);
+      const fees = (old?.fees || []).slice();
+      ROMAN.forEach((_, i) => { if (('fee'+i) in rec) fees[i] = rec['fee'+i]; delete rec['fee'+i]; });
+      rec.fees = fees;
+      Object.keys(rec).forEach(k => rec[k] == null && delete rec[k]);
+      rec._old = old;
+      old ? updated++ : added++;
+    }
+    if (!confirm(`Found ${incoming.length} scholars in "${file.name}":\n• ${added} new\n• ${updated} already here (same Reg. No) – will be updated\n${skipped ? `• ${skipped} rows skipped (no name or department)\n` : ''}\nImport now?`)) return;
+    incoming.forEach((rec, i) => {
+      const old = rec._old; delete rec._old;
+      if (old) Object.assign(old, rec);
+      else rows.push({ id: Date.now() + i, mode: 'FT', active: true, completed: false, ...rec });
+    });
+    saveAll(); load();
+    alert(`Import finished: ${added} added, ${updated} updated.`);
+  } catch (err) { alert('Could not read this file: ' + err.message); }
+};
+
+function template() {
+  if (typeof XLSX === 'undefined') return alert('Excel reader did not load. Check the internet connection and refresh.');
+  const ws = XLSX.utils.aoa_to_sheet([COLS.map(c => c[1])]);
+  ws['!cols'] = COLS.map(c => ({ wch: Math.max(12, c[1].length + 2) }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Scholars');
+  XLSX.writeFile(wb, 'scholars_import_template.xlsx');
+}
 
 ['q','fDept','fMode','fStatus'].forEach(i => $('#'+i).oninput = render);
 
